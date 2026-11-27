@@ -4,8 +4,16 @@ const cors = require('cors');
 const connectDB = require('./config/db');
 
 const app = express();
-app.use(cors({ origin: process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : '*' }));
+const allowed = (process.env.CLIENT_URL || '').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
+app.use(cors({
+  origin: (origin, cb) => cb(null, !origin || !allowed.length || allowed.includes(origin)),
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
 app.use(express.json({ limit: '1mb' }));
+
+// connect to MongoDB before any route runs
+app.use(async (req, res, next) => { try { await connectDB(); next(); } catch (e) { next(e); } });
 
 app.get('/', (req, res) => res.json({ ok: true, name: 'Inventory & Warehouse API' }));
 app.use('/api/auth', require('./routes/auth'));
@@ -29,7 +37,7 @@ app.use((err, req, res, next) => {
   if (status === 500) console.error(err);
   res.status(status).json({ message });
 });
-app.use(async (req, res, next) => { try { await connectDB(); next(); } catch (e) { next(e); } });
+
 const PORT = process.env.PORT || 5000;
 if (!process.env.VERCEL) app.listen(PORT, () => console.log(`API running on :${PORT}`));
 module.exports = app;
